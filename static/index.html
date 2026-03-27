@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Strategy Analyzer</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <style>
+    /* ── Reset ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Design tokens ── */
+    :root {
+      /* Chess identity — never change */
+      --chess-light:  #f0d9b5;
+      --chess-dark:   #b58863;
+
+      /* Dark theme (default) */
+      --bg:             #1a2316;
+      --bg-sec:         #161e13;
+      --card:           #1e2d1e;
+      --card-raised:    #243024;
+      --border:         #2e4a2e;
+      --border-sub:     rgba(255,255,255,.06);
+      --text:           #e8dfc8;
+      --text-sec:       #c4bba8;
+      --text-muted:     #8fa885;
+      --win:            #7bc47f;
+      --loss:           #e07070;
+      --draw:           #d4a85a;
+      --analysis-bg:    #fdf8f0;
+      --analysis-text:  #2a2015;
+      --analysis-bdr:   #d4c9b0;
+      --analysis-h:     #1a120a;
+      --analysis-th:    #e8d5b0;
+      --analysis-alt:   #f8f0e0;
+      --input-bg:       #111c11;
+      --input-bdr:      #2e4a2e;
+      --prog-track:     #2a3a2a;
+      --error-bg:       rgba(192,57,43,.15);
+      --error-bdr:      #c0392b;
+      --error-text:     #e88;
+      --toggle-bg:      #2e4a2e;
+      --radius:         8px;
+      --font-xs:   .68rem;
+      --font-sm:   .78rem;
+      --font-base: .88rem;
+      --font-md:   1rem;
+      --font-lg:   1.25rem;
+      --font-2xl:  2.3rem;
+    }
+
+    [data-theme="light"] {
+      --bg:             #f5f0e8;
+      --bg-sec:         #ede7da;
+      --card:           #ffffff;
+      --card-raised:    #f8f4ed;
+      --border:         #d4c9a8;
+      --border-sub:     rgba(0,0,0,.07);
+      --text:           #1e1e1e;
+      --text-sec:       #4a4035;
+      --text-muted:     #7a6f5e;
+      --win:            #2d7a32;
+      --loss:           #b53030;
+      --draw:           #9a6b10;
+      --analysis-bg:    #ffffff;
+      --analysis-text:  #1e1a14;
+      --analysis-bdr:   #c8bca0;
+      --analysis-h:     #0f0b06;
+      --analysis-th:    #ede0c0;
+      --analysis-alt:   #faf4e8;
+      --input-bg:       #f0ebe0;
+      --input-bdr:      #c8bca0;
+      --prog-track:     #d8ceb8;
+      --error-bg:       rgba(181,48,48,.1);
+      --error-bdr:      #b53030;
+      --error-text:     #8b2222;
+      --toggle-bg:      #d4c9a8;
+    }
+
+    /* ── Base ── */
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem 4rem;
+      transition: background .2s, color .2s;
+    }
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: -1;
+      background-image:
+        repeating-linear-gradient(45deg,  rgba(255,255,255,.012) 0 40px, transparent 40px 80px),
+        repeating-linear-gradient(-45deg, rgba(255,255,255,.012) 0 40px, transparent 40px 80px);
+      pointer-events: none;
+    }
+
+    /* ── Header ── */
+    header { margin-bottom: 2.5rem; }
+    .header-inner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .header-title { text-align: left; }
+    header h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: var(--font-2xl);
+      font-weight: 700;
+      color: var(--chess-light);
+      letter-spacing: .03em;
+      text-shadow: 0 2px 14px rgba(0,0,0,.4);
+      line-height: 1.1;
+    }
+    header p {
+      color: var(--text-muted);
+      margin-top: .35rem;
+      font-size: .92rem;
+    }
+
+    /* Theme toggle */
+    #theme-toggle {
+      background: var(--toggle-bg);
+      border: 1px solid var(--border);
+      color: var(--text-sec);
+      width: 2.4rem; height: 2.4rem;
+      border-radius: 50%;
+      font-size: 1rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s, transform .1s;
+      flex-shrink: 0;
+      margin-top: .25rem;
+    }
+    #theme-toggle:hover { background: var(--border); transform: scale(1.08); }
+
+    /* ── Form card ── */
+    .form-card {
+      max-width: 580px;
+      margin: 0 auto 2rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem 1.8rem;
+      transition: background .2s;
+    }
+    .form-row { display: flex; gap: .7rem; align-items: flex-end; flex-wrap: wrap; }
+    .field { display: flex; flex-direction: column; gap: .3rem; flex: 1; min-width: 140px; }
+    label { font-size: var(--font-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
+    input, select {
+      background: var(--input-bg);
+      border: 1px solid var(--input-bdr);
+      color: var(--text);
+      padding: .55rem .8rem;
+      border-radius: 5px;
+      font-size: var(--font-md);
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color .15s, background .2s;
+    }
+    input:focus, select:focus { border-color: var(--chess-dark); }
+    input::placeholder { color: var(--text-muted); opacity: .6; }
+    select option { background: var(--input-bg); }
+
+    #analyze-btn {
+      padding: .58rem 1.5rem;
+      background: var(--chess-dark);
+      color: #1a1a1a;
+      font-size: var(--font-md);
+      font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      letter-spacing: .02em;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background .15s, transform .1s;
+      white-space: nowrap;
+      align-self: flex-end;
+      min-height: 40px;
+    }
+    #analyze-btn:hover  { background: var(--chess-light); }
+    #analyze-btn:active { transform: scale(.97); }
+    #analyze-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* ── Progress ── */
+    #progress-area { max-width: 580px; margin: 0 auto 1.5rem; display: none; }
+    .progress-msg { color: var(--text-muted); font-size: .88rem; text-align: center; margin-bottom: .5rem; }
+    .progress-bar-wrap { height: 3px; background: var(--prog-track); border-radius: 2px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 30%; background: var(--chess-dark); border-radius: 2px; animation: slide 1.2s ease-in-out infinite; }
+    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
+
+    /* ── Error ── */
+    #error-box {
+      display: none;
+      max-width: 580px;
+      margin: 0 auto 1.5rem;
+      background: var(--error-bg);
+      border: 1px solid var(--error-bdr);
+      color: var(--error-text);
+      padding: .85rem 1.1rem;
+      border-radius: var(--radius);
+      font-size: .92rem;
+    }
+
+    /* ── Main layout ── */
+    #content {
+      display: none;
+      max-width: 1200px;
+      margin: 0 auto;
+      gap: 1.4rem;
+      grid-template-columns: 300px 1fr;
+      align-items: start;
+    }
+
+    /* ── Stats panel ── */
+    #stats-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+      position: sticky;
+      top: 1.5rem;
+      transition: background .2s;
+    }
+    .stats-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+      padding-bottom: .6rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .stats-header h2 {
+      font-family: 'Inter', sans-serif;
+      font-size: var(--font-xs);
+      font-weight: 700;
+      color: var(--chess-light);
+      text-transform: uppercase;
+      letter-spacing: .1em;
+    }
+    .stats-toggle {
+      display: none;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      width: 1.6rem; height: 1.6rem;
+      border-radius: 4px;
+      font-size: .7rem;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Stat groups */
+    .sg { margin-bottom: 1.1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border-sub); }
+    .sg:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .sg-label {
+      font-size: var(--font-xs);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .09em;
+      color: var(--text-muted);
+      margin-bottom: .55rem;
+    }
+
+    /* Mini stat cards */
+    .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+    .mini-card {
+      background: var(--card-raised);
+      border: 1px solid var(--border-sub);
+      border-radius: 6px;
+      padding: .55rem .4rem;
+      text-align: center;
+    }
+    .mc-icon { font-size: .85rem; margin-bottom: .15rem; }
+    .mc-val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--chess-light);
+      line-height: 1.1;
+    }
+    .mc-val.good { color: var(--win); }
+    .mc-val.bad  { color: var(--loss); }
+    .mc-lbl { font-size: .6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-top: .1rem; }
+
+    /* W/L/D donut */
+    .donut-wrap { position: relative; width: 130px; margin: 0 auto .5rem; }
+    .donut-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .donut-pct { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+    .donut-sub { font-size: .58rem; color: var(--text-muted); }
+    .wld-row {
+      display: flex; justify-content: center; gap: .9rem;
+      font-size: .78rem; font-weight: 600;
+    }
+    .ww { color: var(--win); }
+    .ll { color: var(--loss); }
+    .dd { color: var(--draw); }
+
+    /* Color bars */
+    .color-row { display: flex; align-items: center; gap: .45rem; margin-bottom: .38rem; font-size: .8rem; }
+    .c-badge { width: 1.3rem; text-align: center; font-size: .9rem; }
+    .c-track { flex: 1; height: 5px; background: var(--border-sub); border-radius: 3px; overflow: hidden; }
+    .c-fill  { height: 100%; background: var(--chess-dark); border-radius: 3px; transition: width .6s ease; }
+    .c-pct   { min-width: 2.2rem; text-align: right; font-size: .72rem; color: var(--text-sec); }
+
+    /* Recent form pips */
+    .form-row-pips { display: flex; gap: .3rem; }
+    .pip {
+      width: 1.9rem; height: 1.9rem;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .75rem; font-weight: 700;
+    }
+    .pip.win  { background: rgba(123,196,127,.18); color: var(--win);  border: 1px solid var(--win); }
+    .pip.loss { background: rgba(224,112,112,.18); color: var(--loss); border: 1px solid var(--loss); }
+    .pip.draw { background: rgba(212,168,90,.18);  color: var(--draw); border: 1px solid var(--draw); }
+
+    /* Openings chart */
+    #openings-chart { max-height: 170px; }
+
+    /* Time control badges */
+    .tc-badges { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .tc-badge {
+      padding: .22rem .55rem;
+      background: var(--card-raised);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: var(--font-xs);
+      color: var(--text-sec);
+      text-transform: capitalize;
+    }
+
+    /* ── Analysis panel ── */
+    #analysis-panel {
+      background: var(--analysis-bg);
+      border: 1px solid var(--analysis-bdr);
+      border-radius: var(--radius);
+      padding: 2rem 2.2rem;
+      color: var(--analysis-text);
+      font-family: 'Inter', sans-serif;
+      line-height: 1.75;
+      min-height: 280px;
+      transition: background .2s;
+    }
+    #analysis-panel h1,
+    #analysis-panel h2,
+    #analysis-panel h3 {
+      font-family: 'Playfair Display', Georgia, serif;
+      color: var(--analysis-h);
+      margin: 1.3em 0 .5em;
+      line-height: 1.25;
+    }
+    #analysis-panel h2 { font-size: var(--font-lg); border-bottom: 2px solid var(--chess-dark); padding-bottom: .3em; }
+    #analysis-panel h3 { font-size: 1.05rem; }
+    #analysis-panel p  { margin-bottom: .85em; }
+    #analysis-panel ul, #analysis-panel ol { padding-left: 1.5em; margin-bottom: .85em; }
+    #analysis-panel li { margin-bottom: .3em; }
+    #analysis-panel strong { color: #5a3a10; font-weight: 600; }
+    #analysis-panel table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .88rem; }
+    #analysis-panel th { background: var(--analysis-th); padding: .45em .75em; text-align: left; border: 1px solid var(--analysis-bdr); font-weight: 600; }
+    #analysis-panel td { padding: .4em .75em; border: 1px solid var(--analysis-bdr); }
+    #analysis-panel tr:nth-child(even) td { background: var(--analysis-alt); }
+
+    #analysis-placeholder { color: #9a8a70; font-style: italic; font-size: .92rem; }
+
+    .cursor {
+      display: inline-block;
+      width: 2px; height: 1em;
+      background: var(--chess-dark);
+      margin-left: 1px;
+      vertical-align: text-bottom;
+      animation: blink .7s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* ── Mobile ── */
+    @media (max-width: 760px) {
+      #content { grid-template-columns: 1fr; }
+      #stats-panel { order: 2; position: static; }
+      #analysis-panel { order: 1; }
+      .stats-toggle { display: inline-flex; }
+      input, select { font-size: 16px; min-height: 44px; }
+      #analyze-btn { min-height: 44px; }
+      .form-row { flex-direction: column; }
+      .field[style] { max-width: 100% !important; }
+      .header-title { text-align: center; flex: 1; }
+      .header-inner { flex-direction: column; align-items: center; gap: .6rem; }
+      #theme-toggle { align-self: flex-end; margin-top: -2.8rem; }
+    }
+    @media (max-width: 420px) {
+      body { padding: 1rem .75rem 3rem; }
+      header h1 { font-size: 1.7rem; }
+      #analysis-panel { padding: 1.2rem 1rem; }
+      .form-card { padding: 1.2rem 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="header-title">
+      <h1>♟ Chess Strategy Analyzer</h1>
+      <p>Fetch your chess.com games and get AI-powered improvement tips</p>
+    </div>
+    <button id="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle dark/light mode">☀</button>
+  </div>
+</header>
+
+<div class="form-card">
+  <div class="form-row">
+    <div class="field">
+      <label for="username">chess.com username</label>
+      <input id="username" type="text" placeholder="e.g. hikaru" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="field" style="max-width:130px">
+      <label for="months">Months to analyze</label>
+      <select id="months">
+        <option value="1">1 month</option>
+        <option value="2" selected>2 months</option>
+        <option value="3">3 months</option>
+        <option value="6">6 months</option>
+      </select>
+    </div>
+    <button id="analyze-btn" onclick="startAnalysis()">♟ Analyze</button>
+  </div>
+</div>
+
+<div id="progress-area">
+  <div class="progress-msg" id="progress-msg">Fetching games…</div>
+  <div class="progress-bar-wrap"><div class="progress-bar"></div></div>
+</div>
+
+<div id="error-box"></div>
+
+<div id="content">
+  <!-- Stats sidebar -->
+  <aside id="stats-panel">
+    <div class="stats-header">
+      <h2>📊 Your Stats</h2>
+      <button class="stats-toggle" id="stats-toggle" onclick="toggleStats()" aria-label="Toggle stats">▲</button>
+    </div>
+    <div id="stats-body"></div>
+  </aside>
+
+  <!-- Analysis -->
+  <article id="analysis-panel">
+    <div id="analysis-placeholder">Analysis will appear here once you run an analysis…</div>
+    <div id="analysis" style="display:none"></div>
+  </article>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let es = null;
+  let buffer = '';
+  let lastStats = null;
+  let chartWLD = null, chartTerm = null, chartOpen = null;
+
+  // ── Theme ──────────────────────────────────────────────────────────────────
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.getElementById('theme-toggle').textContent = theme === 'dark' ? '☀' : '☾';
+    localStorage.setItem('chess-theme', theme);
+    if (lastStats) renderStats(lastStats); // repaint charts with new colors
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  }
+
+  (function initTheme() {
+    const saved = localStorage.getItem('chess-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+  })();
+
+  // ── Stats toggle (mobile) ──────────────────────────────────────────────────
+  function toggleStats() {
+    const body = document.getElementById('stats-body');
+    const btn  = document.getElementById('stats-toggle');
+    const open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : '';
+    btn.textContent = open ? '▼' : '▲';
+    btn.setAttribute('aria-expanded', String(!open));
+  }
+
+  // ── Analysis ───────────────────────────────────────────────────────────────
+  function startAnalysis() {
+    const username = document.getElementById('username').value.trim();
+    if (!username) { alert('Please enter a chess.com username.'); return; }
+    const months = document.getElementById('months').value;
+
+    if (es) { es.close(); es = null; }
+    buffer = '';
+    document.getElementById('error-box').style.display = 'none';
+    document.getElementById('content').style.display = 'none';
+    document.getElementById('analysis').style.display = 'none';
+    document.getElementById('analysis').innerHTML = '';
+    document.getElementById('analysis-placeholder').style.display = 'block';
+    document.getElementById('stats-body').innerHTML = '';
+    document.getElementById('progress-area').style.display = 'block';
+    document.getElementById('analyze-btn').disabled = true;
+    // Reset chart refs so they get recreated
+    chartWLD = chartTerm = chartOpen = null;
+
+    es = new EventSource(`/analyze?username=${encodeURIComponent(username)}&months=${months}`);
+
+    es.addEventListener('progress', e => {
+      document.getElementById('progress-msg').textContent = JSON.parse(e.data).message;
+    });
+
+    es.addEventListener('stats', e => {
+      lastStats = JSON.parse(e.data);
+      renderStats(lastStats);
+      document.getElementById('content').style.display = 'grid';
+    });
+
+    es.addEventListener('token', e => {
+      buffer += JSON.parse(e.data).text;
+      const el = document.getElementById('analysis');
+      document.getElementById('analysis-placeholder').style.display = 'none';
+      el.style.display = 'block';
+      el.innerHTML = marked.parse(buffer) + '<span class="cursor"></span>';
+      el.parentElement.scrollTop = el.parentElement.scrollHeight;
+    });
+
+    es.addEventListener('error', e => {
+      let msg = 'An unexpected error occurred.';
+      try { msg = JSON.parse(e.data).message; } catch(_) {}
+      showError(msg);
+      cleanup();
+    });
+
+    es.addEventListener('done', () => {
+      document.getElementById('analysis').innerHTML = marked.parse(buffer);
+      cleanup();
+    });
+
+    es.onerror = () => {
+      if (es && es.readyState === EventSource.CLOSED) {
+        showError('Connection lost. Please try again.');
+        cleanup();
+      }
+    };
+  }
+
+  function cleanup() {
+    if (es) { es.close(); es = null; }
+    document.getElementById('progress-area').style.display = 'none';
+    document.getElementById('analyze-btn').disabled = false;
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('error-box');
+    box.textContent = '⚠️ ' + msg;
+    box.style.display = 'block';
+    document.getElementById('content').style.display = 'none';
+  }
+
+  // ── Render Stats ────────────────────────────────────────────────────────────
+  function renderStats(stats) {
+    const total = stats.total || 0;
+    const wr  = total ? ((stats.wins / total) * 100).toFixed(1) : 0;
+    const wrClass = wr >= 55 ? 'good' : wr < 45 ? 'bad' : '';
+    const whiteWr = stats.as_white ? ((stats.white_wins / stats.as_white) * 100).toFixed(0) : 0;
+    const blackWr = stats.as_black ? ((stats.black_wins / stats.as_black) * 100).toFixed(0) : 0;
+    const acc = stats.avg_accuracy;
+    const accClass = acc ? (acc >= 80 ? 'good' : acc < 65 ? 'bad' : '') : '';
+
+    let html = '';
+
+    // 1 — Mini stat cards
+    html += `<div class="sg">
+      <div class="mini-grid">
+        <div class="mini-card">
+          <div class="mc-icon">♟</div>
+          <div class="mc-val">${total}</div>
+          <div class="mc-lbl">Games</div>
+        </div>
+        <div class="mini-card">
+          <div class="mc-icon">%</div>
+          <div class="mc-val ${wrClass}">${wr}%</div>
+          <div class="mc-lbl">Win Rate</div>
+        </div>
+        <div class="mini-card">
+          <div class="mc-icon">◎</div>
+          <div class="mc-val ${accClass}">${acc ? acc + '%' : '—'}</div>
+          <div class="mc-lbl">Accuracy</div>
+        </div>
+        <div class="mini-card">
+          <div class="mc-icon">⇄</div>
+          <div class="mc-val">${stats.avg_game_length}</div>
+          <div class="mc-lbl">Avg Moves</div>
+        </div>
+      </div>
+    </div>`;
+
+    // 2 — W/L/D donut
+    html += `<div class="sg" id="sg-wld">
+      <div class="sg-label">Results</div>
+      <div class="donut-wrap">
+        <canvas id="wld-chart" width="130" height="130"></canvas>
+        <div class="donut-center">
+          <span class="donut-pct">${wr}%</span>
+          <span class="donut-sub">win rate</span>
+        </div>
+      </div>
+      <div class="wld-row">
+        <span class="ww">${stats.wins}W</span>
+        <span class="ll">${stats.losses}L</span>
+        <span class="dd">${stats.draws}D</span>
+      </div>
+    </div>`;
+
+    // 3 — By color
+    html += `<div class="sg">
+      <div class="sg-label">By Color</div>
+      <div class="color-row">
+        <span class="c-badge" style="color:var(--chess-light)">♔</span>
+        <div class="c-track"><div class="c-fill" style="width:${whiteWr}%"></div></div>
+        <span class="c-pct">${whiteWr}%</span>
+      </div>
+      <div class="color-row">
+        <span class="c-badge" style="color:var(--text-muted)">♚</span>
+        <div class="c-track"><div class="c-fill" style="width:${blackWr}%"></div></div>
+        <span class="c-pct">${blackWr}%</span>
+      </div>
+    </div>`;
+
+    // 4 — How games end
+    const terms = stats.terminations || {};
+    if (Object.values(terms).some(v => v > 0)) {
+      html += `<div class="sg" id="sg-term">
+        <div class="sg-label">How Games End</div>
+        <canvas id="term-chart"></canvas>
+      </div>`;
+    }
+
+    // 5 — Recent form
+    const form = stats.recent_form || [];
+    if (form.length) {
+      const pips = form.map(r => {
+        const cls = r === 'W' ? 'win' : r === 'L' ? 'loss' : 'draw';
+        const sym = r === 'W' ? '✓' : r === 'L' ? '✗' : '=';
+        return `<div class="pip ${cls}">${sym}</div>`;
+      }).join('');
+      html += `<div class="sg">
+        <div class="sg-label">Recent Form</div>
+        <div class="form-row-pips">${pips}</div>
+      </div>`;
+    }
+
+    // 6 — Top openings bar chart
+    const openings = Object.entries(stats.openings || {}).slice(0, 5);
+    if (openings.length) {
+      html += `<div class="sg" id="sg-open">
+        <div class="sg-label">Top Openings</div>
+        <canvas id="openings-chart"></canvas>
+      </div>`;
+    }
+
+    // 7 — Time controls
+    const tc = stats.time_controls || {};
+    const tcEntries = Object.entries(tc).sort((a,b) => b[1]-a[1]);
+    if (tcEntries.length) {
+      const badges = tcEntries.map(([k,v]) => `<span class="tc-badge">${k} <b>${v}</b></span>`).join('');
+      html += `<div class="sg">
+        <div class="sg-label">Time Controls</div>
+        <div class="tc-badges">${badges}</div>
+      </div>`;
+    }
+
+    document.getElementById('stats-body').innerHTML = html;
+
+    // ── Draw charts ────────────────────────────────────────────────────────
+    requestAnimationFrame(() => {
+      // W/L/D donut
+      if (chartWLD) chartWLD.destroy();
+      const wldEl = document.getElementById('wld-chart');
+      if (wldEl) {
+        chartWLD = new Chart(wldEl, {
+          type: 'doughnut',
+          data: {
+            labels: ['Wins', 'Losses', 'Draws'],
+            datasets: [{
+              data: [stats.wins, stats.losses, stats.draws],
+              backgroundColor: [cssVar('--win'), cssVar('--loss'), cssVar('--draw')],
+              borderWidth: 0,
+              hoverOffset: 5,
+            }]
+          },
+          options: {
+            cutout: '72%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: ctx => ` ${ctx.label}: ${ctx.parsed} (${((ctx.parsed/total)*100).toFixed(1)}%)`
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // Terminations donut
+      if (chartTerm) chartTerm.destroy();
+      const termEl = document.getElementById('term-chart');
+      if (termEl && Object.keys(terms).length) {
+        const termLabels = Object.keys(terms).map(k => k.charAt(0).toUpperCase() + k.slice(1));
+        chartTerm = new Chart(termEl, {
+          type: 'doughnut',
+          data: {
+            labels: termLabels,
+            datasets: [{
+              data: Object.values(terms),
+              backgroundColor: ['#c0a060','#7bc47f','#e07070','#6a9ecf','#9a7abf'],
+              borderWidth: 0,
+            }]
+          },
+          options: {
+            cutout: '60%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: cssVar('--text-sec'), boxWidth: 10, font: { size: 10, family: 'Inter' } }
+              }
+            }
+          }
+        });
+      }
+
+      // Openings horizontal stacked bar
+      if (chartOpen) chartOpen.destroy();
+      const openEl = document.getElementById('openings-chart');
+      if (openEl && openings.length) {
+        const labels = openings.map(([name]) => name.length > 24 ? name.slice(0,22)+'…' : name);
+        chartOpen = new Chart(openEl, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Wins',   data: openings.map(([,d]) => d.wins),   backgroundColor: cssVar('--win'),  borderRadius: 2 },
+              { label: 'Losses', data: openings.map(([,d]) => d.losses), backgroundColor: cssVar('--loss'), borderRadius: 2 },
+              { label: 'Draws',  data: openings.map(([,d]) => d.draws),  backgroundColor: cssVar('--draw'), borderRadius: 2 },
+            ]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: cssVar('--text-sec'), boxWidth: 10, font: { size: 10, family: 'Inter' } }
+              }
+            },
+            scales: {
+              x: {
+                stacked: true,
+                ticks: { color: cssVar('--text-muted'), font: { size: 10 } },
+                grid:  { color: cssVar('--border-sub') }
+              },
+              y: {
+                stacked: true,
+                ticks: { color: cssVar('--text-sec'), font: { size: 10 } },
+                grid:  { display: false }
+              }
+            }
+          }
+        });
+      }
+    });
+  }
+
+  // Enter key
+  document.getElementById('username').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startAnalysis();
+  });
+</script>
+</body>
+</html>

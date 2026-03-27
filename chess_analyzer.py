@@ -219,6 +219,12 @@ def aggregate_stats(games: list[dict]) -> dict:
         sorted(stats["openings"].items(), key=lambda x: -x[1]["played"])
     )
 
+    # Recent form: last 5 game outcomes
+    stats["recent_form"] = [
+        "W" if g["outcome"] == "win" else "L" if g["outcome"] == "loss" else "D"
+        for g in games[:5]
+    ]
+
     return stats
 
 
@@ -292,29 +298,35 @@ Avoid generic chess advice — tailor everything to this player's patterns.
 
 # ─── Claude Analysis ────────────────────────────────────────────────────────
 
-def analyze_with_claude(username: str, stats: dict, games: list[dict]) -> None:
-    """Stream Claude's analysis to stdout."""
+SYSTEM_PROMPT = (
+    "You are an expert chess coach with deep knowledge of opening theory, "
+    "tactics, and strategy. Analyze the player's game data and provide "
+    "specific, actionable advice tailored to their patterns and level."
+)
+
+
+def stream_analysis_tokens(username: str, stats: dict, games: list[dict]):
+    """Synchronous generator that yields text tokens from Claude's streaming response."""
     client = anthropic.Anthropic()
     prompt = build_analysis_prompt(username, stats, games)
-
-    print(f"\n{'═' * 60}")
-    print(f"  Chess Strategy Analysis for {username}")
-    print(f"{'═' * 60}\n")
-
     with client.messages.stream(
         model="claude-opus-4-6",
         max_tokens=2048,
         thinking={"type": "adaptive"},
-        system=(
-            "You are an expert chess coach with deep knowledge of opening theory, "
-            "tactics, and strategy. Analyze the player's game data and provide "
-            "specific, actionable advice tailored to their patterns and level."
-        ),
+        system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": prompt}],
     ) as stream:
         for text in stream.text_stream:
-            print(text, end="", flush=True)
+            yield text
 
+
+def analyze_with_claude(username: str, stats: dict, games: list[dict]) -> None:
+    """Stream Claude's analysis to stdout (CLI usage)."""
+    print(f"\n{'═' * 60}")
+    print(f"  Chess Strategy Analysis for {username}")
+    print(f"{'═' * 60}\n")
+    for text in stream_analysis_tokens(username, stats, games):
+        print(text, end="", flush=True)
     print("\n")
 
 

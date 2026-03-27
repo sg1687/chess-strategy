@@ -1,3 +1,6 @@
 anthropic
 chess
 requests
+fastapi
+uvicorn[standard]
+sse-starlette
